@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cuối tuần này đi đâu, em ơi? 🐱</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐱</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="sky" aria-hidden="true"></div>
+<header>
+  <div id="progress" aria-label="Tiến trình"></div>
+  <div class="tools">
+    <button id="easyBtn" class="pill" aria-pressed="false">🐢 Chế độ dễ</button>
+    <button id="soundBtn" class="pill" aria-label="Bật/tắt âm thanh">🔊</button>
+  </div>
+</header>
+<main id="stage"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<noscript>Em bật JavaScript lên để chơi nhé 🐱</noscript>
+<script src="config.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
