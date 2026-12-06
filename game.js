@@ -103,9 +103,15 @@ function catSVG(small) {
    Mỗi màn có một "ngân sách" trò né. Hết ngân sách, chạm hụt nhiều,
    bật chế độ dễ hoặc bấm bỏ qua thì mọi thẻ đứng yên. */
 let game = null;
+const [DMIN, DMAX] = C.dodges || [3, 5];
+const NOPE = C.blocked || [
+  "Món này anh giấu rồi, chọn cái khác nha 🙈", "Mèo đang ngồi lên cái này mất rồi 🐱",
+  "Ui, cái này hết vé rồi công chúa ơi 🎫", "Chuột gặm mất rồi, tiếc ghê 🐭"];
+const SOLD = C.soldOut || ["🙈 Giấu rồi", "🐱 Mèo ngồi", "🎫 Hết vé", "🐭 Chuột gặm"];
 
 function createGame(arena, cards, key, taunts, onWin, tricks) {
-  const g = { arena, cards, left: easy ? 0 : C.difficulty[key], used: 0, misses: 0, busyUntil: performance.now() + 500, done: false, tricks, taunts };
+  const g = { arena, cards, total: Math.floor(rand(DMIN, DMAX + 1)), left: 0, used: 0, misses: 0, busyUntil: performance.now() + 500, done: false, tricks, taunts };
+  g.left = easy ? 0 : g.total;
   game = g;
   const skip = el("button", "skip", "Mèo ơi tha em! (bỏ qua thử thách)");
   skip.onclick = () => { calm(g); toast("Rồi rồi, đứng yên cho em chọn nè 🐱"); };
@@ -117,6 +123,7 @@ function createGame(arena, cards, key, taunts, onWin, tricks) {
     if (g.done) return;
     // e.detail === 0 là chọn bằng bàn phím: không né để ai cũng chơi được
     if (g.left > 0 && e.detail !== 0) { trick(g, card, true); return; }
+    if (card._blocked) { nope(g, card); return; }
     g.done = true; card.classList.remove("ghost"); card.classList.add("win");
     arena.classList.add("done"); skip.hidden = true;
     const r = card.getBoundingClientRect();
@@ -126,7 +133,7 @@ function createGame(arena, cards, key, taunts, onWin, tricks) {
 
   arena.addEventListener("click", e => {
     if (g.done || !g.left || e.target.closest(".choice")) return;
-    if (++g.misses >= C.missesBeforeMercy) { calm(g); toast("Thương em quá, mèo cho đứng yên rồi đó 🥹"); }
+    if (++g.misses >= C.missesBeforeMercy) calm(g);
   });
 
   // Máy tính: né khi con trỏ đến gần
@@ -146,7 +153,7 @@ function trick(g, card, clicked) {
   g.busyUntil = now + 800;
   const kind = g.tricks[g.used % g.tricks.length];
   g.used++; g.left--;
-  sfx.dodge();
+  sfx.dodge(); puff(card); react(pick(["😹", "🙀", "😼", "😻"]));
   toast(g.taunts[(g.used - 1) % g.taunts.length]);
 
   if (kind === "swap" && g.cards.length > 1) swap(g, card);
@@ -160,8 +167,34 @@ function trick(g, card, clicked) {
   if ((g.used === 2) && (current === "place" || current === "food")) chase();
   if (!g.left) {
     g.skip.hidden = true;
-    later(() => { if (!g.done) { home(g); toast("Mèo mệt rồi… giờ em chọn được đó!"); } }, 1600);
+    later(() => { if (!g.done) home(g); }, 1600);
   }
+}
+
+// Thẻ anh không tích: lắc đầu; chạm lần 2 thì khoá luôn để em khỏi mất công
+function nope(g, card) {
+  if (card._sold) return;
+  const i = Math.floor(Math.random() * NOPE.length);
+  toast(NOPE[i]); sfx.meow(); react("😼");
+  card.classList.remove("nope"); void card.offsetWidth; card.classList.add("nope");
+  card._tries = (card._tries || 0) + 1;
+  if (card._tries >= 2) {
+    card._sold = true; card.classList.add("sold"); card.setAttribute("aria-disabled", "true");
+    card.append(el("b", "stamp", SOLD[i]));
+    g.cards.filter(c => !c._blocked).forEach(c => c.classList.add("pickme"));
+  }
+}
+
+// Mèo bình luận viên & khói bụi
+function react(face) {
+  const m = $(".mascot"); if (!m) return;
+  m.textContent = face; m.classList.remove("jump"); void m.offsetWidth; m.classList.add("jump");
+}
+function puff(card) {
+  const r = card.getBoundingClientRect();
+  const p = el("span", "puff", pick(["💨", "🐾", "💦", "✨", "😜"]));
+  p.style.left = r.left + r.width / 2 - 18 + "px"; p.style.top = r.top + r.height / 2 - 18 + "px";
+  document.body.append(p); setTimeout(() => p.remove(), 800);
 }
 
 const offset = c => [c._x || 0, c._y || 0];
@@ -205,13 +238,20 @@ async function loadSheet() {
   if (!C.sendUrl) return;
   try {
     const data = await (await fetch(C.sendUrl, { signal: AbortSignal.timeout(6000) })).json();
-    const rows = name => (data[name] || []).map(r => r.map(x => String(x).trim()));
-    const apply = (name, nameCol, set) => { const list = rows(name).filter(r => r[nameCol]); if (list.length) set(list); };
-    apply("Ngày", 0, l => C.dates.custom = l.map(r => r[0]));
-    apply("Giờ", 0, l => C.time.options = l.map(r => r[0]));
-    apply("Địa điểm", 1, l => C.place.options = l.map(r => ({ icon: r[0], name: r[1] })));
-    apply("Quán ăn", 1, l => C.food.options = l.map(r => ({ icon: r[0], name: r[1], shop: r[2] || "" })));
-    apply("Cuối buổi", 1, l => C.ending.options = l.map(r => ({ icon: r[0], name: r[1] })));
+    // Có ít nhất 1 dòng được tích thì chỉ các dòng đó chọn được; không tích gì = chọn thoải mái
+    const apply = (name, nameCol, set) => {
+      const ticks = (data.chon && data.chon[name]) || [];
+      const list = (data[name] || []).map((r, i) => ({ r: r.map(x => String(x).trim()), ok: !!ticks[i] }))
+        .filter(x => x.r[nameCol]);
+      if (!list.length) return;
+      const any = list.some(x => x.ok);
+      set(list.map(x => ({ r: x.r, ok: any ? x.ok : true })));
+    };
+    apply("Ngày", 0, l => C.dates.custom = l.map(x => ({ name: x.r[0], ok: x.ok })));
+    apply("Giờ", 0, l => C.time.options = l.map(x => ({ name: x.r[0], ok: x.ok })));
+    apply("Địa điểm", 1, l => C.place.options = l.map(x => ({ icon: x.r[0], name: x.r[1], ok: x.ok })));
+    apply("Quán ăn", 1, l => C.food.options = l.map(x => ({ icon: x.r[0], name: x.r[1], shop: x.r[2] || "", ok: x.ok })));
+    apply("Cuối buổi", 1, l => C.ending.options = l.map(x => ({ icon: x.r[0], name: x.r[1], ok: x.ok })));
   } catch (e) { console.warn("Không tải được Sheet, dùng config.js", e); }
 }
 let ready;
@@ -253,7 +293,7 @@ function invite(s) {
 }
 
 function weekendDates() {
-  if (C.dates.custom.length) return C.dates.custom.map(x => ({ name: x, value: x }));
+  if (C.dates.custom.length) return C.dates.custom.map(x => ({ name: x.name || x, value: x.name || x, ok: x.ok }));
   const names = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
   const out = [], d = new Date();
   for (let i = 0; i < 90 && out.length < C.dates.count && C.dates.weekdays.length; i++) {
@@ -267,9 +307,12 @@ function weekendDates() {
 
 function choose(s, key) {
   const conf = C[key];
-  s.append(el("h2", "", conf.title), el("p", "hint", conf.hint));
+  s.append(el("h2", "", conf.title), el("p", "hint", conf.hint), el("div", "mascot", "🐱"));
   const options = key === "day" ? weekendDates()
-    : key === "time" ? conf.options.map(t => ({ name: t, value: t, icon: +t.slice(0, 2) < 12 ? "🌤️" : "🌇" }))
+    : key === "time" ? conf.options.map(x => {
+        const t = x.name || x;
+        return { name: t, value: t, ok: x.ok, icon: parseInt(t, 10) < 12 ? "🌤️" : "🌇" };
+      })
     : conf.options.map(o => ({ ...o, sub: o.shop, value: o.shop ? `${o.name} (${o.shop})` : o.name }));
   const arena = el("div", "arena");
   const grid = el("div", "grid" + (key === "time" ? " three" : key === "place" || key === "food" ? " wide" : ""));
@@ -279,6 +322,7 @@ function choose(s, key) {
     b.append(el("span", "", o.name));
     if (o.sub) b.append(el("small", "", o.sub));
     b._value = o.value;
+    b._blocked = o.ok === false;
     return b;
   });
   grid.append(...cards); arena.append(grid); s.append(arena);
@@ -291,6 +335,8 @@ function choose(s, key) {
   }[key];
   createGame(arena, cards, key, conf.taunts, chosen => {
     answers[key] = chosen._value;
+    react("🥳");
+    cards.forEach(c => c.classList.remove("pickme"));
     cards.forEach(c => { if (c !== chosen) move(c, 0, 0); });
     toast(conf.win);
     if (key === "time") {
@@ -374,7 +420,7 @@ $("#easyBtn").onclick = e => {
   e.currentTarget.setAttribute("aria-pressed", easy);
   if (game && !game.done) {
     if (easy) calm(game);
-    else { game.calmed = false; game.left = Math.max(0, C.difficulty[current] - game.used); game.skip.hidden = !game.left; }
+    else { game.calmed = false; game.left = Math.max(0, game.total - game.used); game.skip.hidden = !game.left; }
   }
   toast(easy ? "Chế độ dễ: không ai chạy nữa 🐢" : "Mèo vờn chuột trở lại 😼");
 };
