@@ -70,7 +70,7 @@ function draw() {
 }
 
 /* ---------- Nền & mèo đuổi chuột ---------- */
-for (let i = 0; i < 16; i++) {
+for (let i = 0; i < 7; i++) {
   const s = el("i", "", pick(["💗", "⭐", "🌸", "🍓", "🧁", "✈️", "🎈"]));
   s.style.cssText = `left:${rand(0, 95)}%;font-size:${rand(14, 28)}px;animation-duration:${rand(12, 26)}s;animation-delay:-${rand(0, 25)}s`;
   $("#sky").append(s);
@@ -107,10 +107,9 @@ const [DMIN, DMAX] = C.dodges || [3, 5];
 const NOPE = C.blocked || [
   "Món này anh giấu rồi, chọn cái khác nha 🙈", "Mèo đang ngồi lên cái này mất rồi 🐱",
   "Ui, cái này hết vé rồi công chúa ơi 🎫", "Chuột gặm mất rồi, tiếc ghê 🐭"];
-const SOLD = C.soldOut || ["🙈 Giấu rồi", "🐱 Mèo ngồi", "🎫 Hết vé", "🐭 Chuột gặm"];
 
-function createGame(arena, cards, key, taunts, onWin, tricks) {
-  const g = { arena, cards, total: Math.floor(rand(DMIN, DMAX + 1)), left: 0, used: 0, misses: 0, busyUntil: performance.now() + 500, done: false, tricks, taunts };
+function createGame(arena, cards, key, taunts, onWin, tricks, multi) {
+  const g = { multi, arena, cards, total: Math.floor(rand(DMIN, DMAX + 1)), left: 0, used: 0, misses: 0, busyUntil: performance.now() + 500, done: false, tricks, taunts };
   g.left = easy ? 0 : g.total;
   game = g;
   const skip = el("button", "skip", "Mèo ơi tha em! (bỏ qua thử thách)");
@@ -121,14 +120,25 @@ function createGame(arena, cards, key, taunts, onWin, tricks) {
 
   cards.forEach(card => card.addEventListener("click", e => {
     if (g.done) return;
+    if (card._blocked) { nope(g, card); return; }
     // e.detail === 0 là chọn bằng bàn phím: không né để ai cũng chơi được
     if (g.left > 0 && e.detail !== 0) { trick(g, card, true); return; }
-    if (card._blocked) { nope(g, card); return; }
-    g.done = true; card.classList.remove("ghost"); card.classList.add("win");
-    arena.classList.add("done"); skip.hidden = true;
+    card.classList.remove("ghost");
+    if (g.multi) {
+      // chọn nhiều: chạm lần nữa để bỏ chọn
+      calm(g);
+      const on = card.classList.toggle("win");
+      card.setAttribute("aria-pressed", on);
+      if (on) sfx.win();
+      onWin(card, cards.filter(c => c.classList.contains("win")));
+      if (!on) return;
+    } else {
+      g.done = true; card.classList.add("win");
+      arena.classList.add("done"); skip.hidden = true;
+    }
     const r = card.getBoundingClientRect();
-    burst(r.x + r.width / 2, r.y + r.height / 2, 40); sfx.win();
-    onWin(card);
+    burst(r.x + r.width / 2, r.y + r.height / 2, 25);
+    if (!g.multi) { sfx.win(); onWin(card); }
   }));
 
   arena.addEventListener("click", e => {
@@ -136,14 +146,24 @@ function createGame(arena, cards, key, taunts, onWin, tricks) {
     if (++g.misses >= C.missesBeforeMercy) calm(g);
   });
 
-  // Máy tính: né khi con trỏ đến gần
+  // Máy tính: né khi con trỏ đến gần (xử lý tối đa 1 lần mỗi khung hình)
+  let mouse = null;
   arena.addEventListener("pointermove", e => {
-    if (e.pointerType !== "mouse" || g.done || !g.left || performance.now() < g.busyUntil) return;
-    const near = cards.find(c => {
-      const r = c.getBoundingClientRect();
-      return Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom)) < 14;
+    if (e.pointerType !== "mouse" || g.done) return;
+    const queued = mouse; mouse = e;
+    if (queued) return;
+    requestAnimationFrame(() => {
+      const { clientX: x, clientY: y } = mouse; mouse = null;
+      const dist = c => {
+        const r = c.getBoundingClientRect();
+        return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+      };
+      const over = cards.find(c => c._blocked && !c._gone && dist(c) === 0);
+      if (over) return nope(g, over);
+      if (!g.left || performance.now() < g.busyUntil) return;
+      const near = cards.find(c => !c._blocked && dist(c) < 14);
+      if (near) trick(g, near, false);
     });
-    if (near) trick(g, near, false);
   });
 }
 
@@ -171,18 +191,11 @@ function trick(g, card, clicked) {
   }
 }
 
-// Thẻ anh không tích: lắc đầu; chạm lần 2 thì khoá luôn để em khỏi mất công
+// Thẻ anh không tích: rê hoặc chạm vào là tan dần, chỗ trống giữ nguyên
 function nope(g, card) {
-  if (card._sold) return;
-  const i = Math.floor(Math.random() * NOPE.length);
-  toast(NOPE[i]); sfx.meow(); react("😼");
-  card.classList.remove("nope"); void card.offsetWidth; card.classList.add("nope");
-  card._tries = (card._tries || 0) + 1;
-  if (card._tries >= 2) {
-    card._sold = true; card.classList.add("sold"); card.setAttribute("aria-disabled", "true");
-    card.append(el("b", "stamp", SOLD[i]));
-    g.cards.filter(c => !c._blocked).forEach(c => c.classList.add("pickme"));
-  }
+  if (card._gone) return;
+  card._gone = true; card.classList.add("gone"); card.setAttribute("aria-disabled", "true");
+  puff(card); sfx.dodge(); react("😼"); toast(pick(NOPE));
 }
 
 // Mèo bình luận viên & khói bụi
@@ -227,7 +240,8 @@ function flee(g, card) {
 // Hai thẻ đổi chỗ cho nhau
 function swap(g, card) {
   home(g);
-  const other = pick(g.cards.filter(c => c !== card));
+  const other = pick(g.cards.filter(c => c !== card && !c._gone));
+  if (!other) return flee(g, card);
   const dx = other.offsetLeft - card.offsetLeft, dy = other.offsetTop - card.offsetTop;
   move(card, dx, dy); move(other, -dx, -dy);
 }
@@ -333,28 +347,36 @@ function choose(s, key) {
     food:   ["fake", "vanish", "swap", "flee"],
     ending: ["swap", "fake", "flee"]
   }[key];
-  createGame(arena, cards, key, conf.taunts, chosen => {
-    answers[key] = chosen._value;
-    react("🥳");
-    cards.forEach(c => c.classList.remove("pickme"));
-    cards.forEach(c => { if (c !== chosen) move(c, 0, 0); });
-    toast(conf.win);
-    if (key === "time") {
-      const o = el("div", "overlay"); o.append(el("div", "clock", "⏰")); s.append(o);
-      sfx.tick(); later(() => o.remove(), 1300);
+  const multi = (C.multi || ["place"]).includes(key);
+  if (multi) s.querySelector(".hint").textContent += " (chọn được nhiều chỗ đó!)";
+  let result, next;
+  createGame(arena, cards, key, conf.taunts, (chosen, all) => {
+    const list = all || [chosen];
+    answers[key] = list.map(c => c._value).join(", ");
+    react(list.length ? "🥳" : "🐱");
+    if (list.includes(chosen)) toast(conf.win);
+    if (!next) {
+      cards.forEach(c => { if (c !== chosen) move(c, 0, 0); });
+      if (key === "time") {
+        const o = el("div", "overlay"); o.append(el("div", "clock", "⏰")); s.append(o);
+        sfx.tick(); later(() => o.remove(), 1300);
+      }
+      result = el("p", "hint");
+      next = el("button", "next", "Đi tiếp thôi →");
+      next.onclick = () => { next.disabled = true; game.done = true; nextStep(); };
+      s.append(result, next);
+      later(() => next.scrollIntoView({ behavior: "smooth", block: "nearest" }), 100);
     }
-    const next = el("button", "next", "Đi tiếp thôi →");
-    next.onclick = () => { next.disabled = true; nextStep(); };
-    s.append(el("p", "hint", `✔ ${chosen._value}`), next);
-    later(() => next.scrollIntoView({ behavior: "smooth", block: "nearest" }), 100);
-  }, tricks);
+    result.textContent = list.length ? `✔ ${answers[key]}` : "Chọn ít nhất một chỗ nha";
+    next.hidden = !list.length;
+  }, tricks, multi);
 
   // Thỉnh thoảng hai thẻ tự đổi chỗ (chỉ khi còn thử thách)
   if (key === "place") {
     const g = game;
     const idle = () => later(() => {
-      if (g.done || !g.left || g.cards.length < 2) return;
-      if (performance.now() > g.busyUntil) { g.busyUntil = performance.now() + 500; swap(g, pick(g.cards)); later(() => { if (!g.done) home(g); }, 1400); }
+      if (g.done || !g.left || g.cards.filter(c => !c._gone).length < 2) return;
+      if (performance.now() > g.busyUntil) { g.busyUntil = performance.now() + 500; const free = g.cards.filter(c => !c._gone); swap(g, pick(free)); later(() => { if (!g.done) home(g); }, 1400); }
       idle();
     }, 3500);
     idle();

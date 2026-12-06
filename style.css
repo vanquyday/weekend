@@ -2,7 +2,7 @@
 :root{--cream:#fff6ea;--pink:#ffc2d6;--rose:#e8497a;--lilac:#ddccff;--white:#fff;--ink:#4a2c4f}
 html,body{min-height:100%;overflow-x:hidden}
 body{font-family:"Baloo 2",ui-rounded,system-ui,sans-serif;color:var(--ink);min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;
-  background:radial-gradient(circle at 10% 10%,var(--pink),transparent 45%),radial-gradient(circle at 90% 85%,var(--lilac),transparent 50%),var(--cream);background-attachment:fixed}
+  background:radial-gradient(circle at 10% 10%,var(--pink),transparent 45%),radial-gradient(circle at 90% 85%,var(--lilac),transparent 50%),var(--cream)}
 button{font:inherit;color:inherit;cursor:pointer;border:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none}
 button:focus-visible{outline:4px solid var(--rose);outline-offset:3px}
 header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;position:relative;z-index:30}
@@ -43,8 +43,8 @@ h2{font-size:clamp(24px,5vw,36px);line-height:1.2;font-weight:800}
 @keyframes shake{25%{rotate:-9deg}75%{rotate:9deg}}
 .choice.moved{z-index:5}
 .choice.ghost{opacity:0;pointer-events:none}
-.choice.win{z-index:10;scale:1.12;background:var(--cream);box-shadow:0 0 0 5px var(--rose),0 0 40px 12px var(--pink);animation:glow .7s ease-in-out infinite alternate}
-@keyframes glow{to{box-shadow:0 0 0 5px var(--rose),0 0 60px 24px var(--lilac)}}
+.choice.win{z-index:10;scale:1.12;background:var(--cream);box-shadow:0 0 0 5px var(--rose),0 0 40px 12px var(--pink);animation:glow .7s ease-in-out infinite alternate;will-change:scale}
+@keyframes glow{to{scale:1.07}}
 .arena.done .choice:not(.win){opacity:.25;pointer-events:none}
 
 .invite-btns{display:flex;flex-wrap:wrap;justify-content:center;gap:18px;width:100%}
@@ -92,12 +92,8 @@ h2{font-size:clamp(24px,5vw,36px);line-height:1.2;font-weight:800}
 @keyframes jump{30%{translate:0 -16px;rotate:-14deg;scale:1.3}65%{rotate:14deg}}
 .puff{position:fixed;font-size:32px;pointer-events:none;z-index:24;animation:puff .8s ease-out both}
 @keyframes puff{to{translate:0 -46px;scale:1.6;opacity:0}}
-.choice.nope{animation:nope .45s}
-@keyframes nope{20%,60%{transform:translateX(-9px) rotate(-4deg)}40%,80%{transform:translateX(9px) rotate(4deg)}}
-.choice.sold{filter:grayscale(1);opacity:.55;cursor:default}
-.stamp{position:absolute;rotate:-10deg;background:#fff;border:2px solid currentColor;border-radius:10px;padding:1px 6px;font-size:13px;white-space:nowrap}
-.choice.pickme{animation:pickme .8s ease-in-out infinite alternate}
-@keyframes pickme{to{scale:1.06;box-shadow:0 0 0 4px var(--rose),0 0 24px 8px var(--pink)}}
+.choice.gone{opacity:0;scale:.6;rotate:12deg;visibility:hidden;pointer-events:none;transition:opacity .9s,scale .9s,rotate .9s,visibility 0s .9s}
+.next[hidden]{display:none}
 .arena::before,.arena::after{content:"🐾";position:absolute;opacity:.35;font-size:22px;pointer-events:none}
 .arena::before{left:12px;bottom:8px;rotate:-25deg}
 .arena::after{right:14px;top:4px;rotate:25deg}
